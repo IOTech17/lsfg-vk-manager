@@ -1,0 +1,30 @@
+# Example lsfg-vk 2.x profiles (~/.config/lsfg-vk/conf.toml)
+# 60 Hz screen: cap the game to 30 fps in its settings, multiplier 2 -> 60 fps.
+
+version = 2
+
+[global]
+allow_fp16 = true
+log_level = "info"
+
+# Matched by the Windows executable name (game running through Proton)
+[[profile]]
+active_in = "Gw2-64.exe"
+name = "Guild Wars 2 - 2x quality"
+multiplier = 2
+flow_scale = 1.0
+performance_mode = false
+pacing_mode = "vsync"
+override_present_mode = true
+preserve_swapchain_image_count = false
+
+# Lighter settings for integrated GPUs or heavier games
+[[profile]]
+active_in = "MyGame.exe"
+name = "My game - 2x performance"
+multiplier = 2
+flow_scale = 0.8
+performance_mode = true
+pacing_mode = "vsync"
+override_present_mode = true
+preserve_swapchain_image_count = false
