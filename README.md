@@ -60,11 +60,15 @@ Tips:
 
 - Cap the game's frame rate to **half your refresh rate** (30 on a 60 Hz screen, 60 on
   120 Hz) and use multiplier 2. A stable base gives the best result.
-- On integrated GPUs, start with `performance_mode = true`; switch to quality mode
-  if the base frame rate stays stable.
+- Since 2.1.0 the default model prefers **LSFG 4.0**, which is heavier than 3.1 and
+  ignores `performance_mode`. On integrated GPUs, start with `model = "lsfg-3.1"` and
+  `performance_mode = true`; try the default model if the base frame rate stays stable.
 - Measure the cost on your GPU:
   `lsfg-vk-cli benchmark -d "<Lossless Scaling folder>/lsfg-vk.dll" -w 1920 -h 1080 -m 2`
-  (note: `-d` takes `lsfg-vk.dll`, not `Lossless.dll`).
+  (note: `-d` takes `lsfg-vk.dll`, not `Lossless.dll`; add `-l 0` for LSFG 3.1,
+  `-l 1` for LSFG 4.0).
+- HDR games: set `color_space = "scrgb"` and `transfer_function = "linear"` in the
+  profile (see the [HDR docs](https://lsfg-vk.dev/docs/configuration/hdr/)).
 - MangoHud shows the game's **base** frame rate, not the generated output. That is
   expected. An example compact overlay is in [`examples/MangoHud.conf`](examples/MangoHud.conf).
 - Upscaling and frame generation combine well: Proton's `WINE_FULLSCREEN_FSR=1`

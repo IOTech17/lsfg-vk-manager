@@ -15,8 +15,8 @@
 set -euo pipefail
 
 # Version installed by 'install' (archive verified with sha256)
-VERSION="2.0.0"
-SHA256="08bdbdf373a111022df87dac7aa87e3b564bb841f961552e3ca85fea12b5aa74"
+VERSION="2.1.0"
+SHA256="b406baedd07fe75ef63afea49bf884346a0c85cde3ccd87fedc5da5a91f19cba"
 BUILDS="https://builds.lsfg-vk.dev"
 
 # The layer manifests reference ../../../lib, so bin/, lib/ and share/ must share a prefix

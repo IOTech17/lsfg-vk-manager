@@ -1,4 +1,4 @@
-# Example lsfg-vk 2.x profiles (~/.config/lsfg-vk/conf.toml)
+# Example lsfg-vk 2.1 profiles (~/.config/lsfg-vk/conf.toml)
 # 60 Hz screen: cap the game to 30 fps in its settings, multiplier 2 -> 60 fps.
 
 version = 2
@@ -18,10 +18,13 @@ pacing_mode = "vsync"
 override_present_mode = true
 preserve_swapchain_image_count = false
 
-# Lighter settings for integrated GPUs or heavier games
+# Lighter settings for integrated GPUs or heavier games.
+# The default model prefers LSFG 4.0, which ignores performance_mode:
+# select LSFG 3.1 explicitly for the lighter variant.
 [[profile]]
 active_in = "MyGame.exe"
 name = "My game - 2x performance"
+model = "lsfg-3.1"
 multiplier = 2
 flow_scale = 0.8
 performance_mode = true
