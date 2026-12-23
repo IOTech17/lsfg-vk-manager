@@ -10,9 +10,10 @@ for the current user, without root and on any distribution.
   so `uninstall` puts your home directory back exactly as it was (config and cache
   created by lsfg-vk included, unless they already existed before).
 - **Automatic updates** (optional): a daily systemd user timer installs new stable
-  releases, keeps your config, postpones the update while a game is using the layer,
-  rolls back if the new version fails its health check, and tells you with a
-  desktop notification.
+  releases of the same major version, keeps your config, postpones the update while
+  a game is using the layer, rolls back if the new version fails its health check or
+  rejects your config, and tells you with a desktop notification. A new major
+  version (3.0 after 2.x) is only announced: read its release notes, then run `update`.
 
 > This project is not affiliated with lsfg-vk or Lossless Scaling. It only downloads
 > the official builds from `builds.lsfg-vk.dev`; it does not redistribute them.
@@ -46,6 +47,8 @@ cd lsfg-vk-manager
 ```
 
 Use `install --no-auto-update` if you do not want the timer.
+The timer runs a copy of the script; after a `git pull`, run `./lsfg-vk-manager.sh update`
+once so the timer uses the new version.
 Update history: `journalctl --user -u lsfg-vk-update`.
 
 ## Configuring games
@@ -90,7 +93,9 @@ The initial install refuses to overwrite any existing file and stops if a system
 lsfg-vk (distro package) is present. Updates download the newest **stable** release
 (development builds are ignored). The upstream site publishes no checksums for new
 releases, so updates rely on HTTPS plus an archive content check and the post-install
-health check (with automatic rollback).
+health check and a check of your config with the new `lsfg-vk-cli validate`
+(with automatic rollback). If the release page changes so that the latest version
+can no longer be read, the timer reports it instead of failing silently.
 
 What `uninstall` does not touch: Mesa's shared shader cache (`~/.cache/mesa_shader_cache`),
 and the Lossless Scaling beta branch in Steam, which you can switch back to "None" yourself.

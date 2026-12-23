@@ -53,11 +53,13 @@ notify() {
 installed_version() { cat "$STATE/version" 2>/dev/null || echo "$VERSION"; }
 
 # Latest stable release (git development builds are ignored)
+# Returns 1 if the site is unreachable, 2 if its page no longer shows the version
 latest_release() {
-    local v
-    v="$(curl -fsSL --max-time 30 "$BUILDS/" | grep -oE 'Latest release \([^)]+\)' \
-        | head -1 | sed -E 's/.*\((.*)\)/\1/')" || return 1
-    [[ $v =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
+    local page v
+    page="$(curl -fsSL --max-time 30 "$BUILDS/")" || return 1
+    v="$(grep -oE 'Latest release \([^)]+\)' <<< "$page" | head -1 \
+        | sed -E 's/.*\((.*)\)/\1/')" || true
+    [[ $v =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 2
     echo "$v"
 }
 
@@ -157,6 +159,12 @@ copy_files() {
     done <<< "$NEW_FILES"
 }
 
+# A new version may change the config format: check the user's config with it
+config_valid() {
+    [[ ! -e "$CONFIG_DIR/conf.toml" ]] \
+        || "$PREFIX/bin/lsfg-vk-cli" validate -c "$CONFIG_DIR/conf.toml"
+}
+
 healthy() {
     local out
     out="$("$PREFIX/bin/lsfg-vk-cli" healthcheck 2>&1)" || return 1
@@ -226,12 +234,29 @@ do_install() {
 do_update() {
     [[ ${1:-} == --auto ]] && AUTO=1
     [[ -e "$STATE/files" ]] || die "no installation made by this script was found."
+    # Run from a newer checkout: the timer uses this version from now on
+    if [[ -e "$STATE/units" ]] && copy_outdated; then
+        save_copy
+        echo "The automatic updates now use this version of the script."
+    fi
 
-    local cur latest
+    local cur latest rc=0
     cur="$(installed_version)"
-    latest="$(latest_release)" || { echo "Could not reach $BUILDS, will try again later."; exit 0; }
+    latest="$(latest_release)" || rc=$?
+    ((rc == 1)) && { echo "Could not reach $BUILDS, will try again later."; exit 0; }
+    ((rc)) && die "could not read the latest version on $BUILDS (the page changed?): lsfg-vk-manager needs an update."
     if ! is_newer "$cur" "$latest"; then
         echo "lsfg-vk is up to date ($cur)."
+        exit 0
+    fi
+    # A new major version may need a new Lossless Scaling beta or config changes:
+    # the timer only reports it (once), a manual 'update' installs it
+    if ((AUTO)) && [[ ${latest%%.*} != "${cur%%.*}" ]]; then
+        echo "lsfg-vk $latest is a new major version: run '$0 update' to install it."
+        if [[ "$(cat "$STATE/notified" 2>/dev/null)" != "$latest" ]]; then
+            notify "lsfg-vk $latest is available" "New major version: read its release notes, then install it with: $0 update"
+            echo "$latest" > "$STATE/notified"
+        fi
         exit 0
     fi
     # A running game has the layer loaded: wait for the next timer run
@@ -266,13 +291,20 @@ do_update() {
     copy_files
 
     echo
-    if healthy "$latest"; then
+    local reason=""
+    if ! healthy "$latest"; then
+        reason="failed the health check"
+    elif ! config_valid; then
+        reason="rejects your config ($CONFIG_DIR/conf.toml)"
+    fi
+    if [[ -z $reason ]]; then
         echo "$latest" > "$STATE/version"
+        rm -f "$STATE/notified"
         echo
         echo "lsfg-vk updated to $latest. Your config ($CONFIG_DIR) was kept."
         notify "lsfg-vk updated" "Version $latest installed (was $cur). Your config was kept."
     else
-        echo ">> Health check failed, restoring version $cur"
+        echo ">> Version $latest $reason, restoring version $cur"
         while read -r f; do rm -f "$f"; done < "$STATE/files"
         # Directories created by the new version, deepest first
         [[ -n $added ]] && awk '{ print length, $0 }' <<< "$added" | sort -rn | cut -d' ' -f2- \
@@ -282,8 +314,18 @@ do_update() {
                 && install -D -m "$(stat -c %a "$work/old/root$f")" "$work/old/root$f" "$f"
         done < "$work/old/files"
         cp "$work/old/files" "$work/old/dirs" "$STATE/"
-        die "version $latest failed the health check, version $cur was restored."
+        die "version $latest $reason, version $cur was restored."
     fi
+}
+
+# Stable copy of this script called by the service (removed on uninstall)
+copy_outdated() {
+    [[ "$(realpath "$0")" != "$STATE/lsfg-vk-manager.sh" ]] \
+        && ! cmp -s "$0" "$STATE/lsfg-vk-manager.sh"
+}
+save_copy() {
+    copy_outdated || return 0
+    install -m 755 "$0" "$STATE/lsfg-vk-manager.sh"
 }
 
 # Daily systemd user timer running 'update --auto'
@@ -291,11 +333,11 @@ enable_updates() {
     [[ -e "$STATE/files" ]] || die "install lsfg-vk first."
     have_systemd_user || die "automatic updates need a systemd user session."
     [[ -e "$STATE/units" ]] && { echo "Automatic updates are already enabled."; return 0; }
-    # Stable copy of this script called by the service (removed on uninstall)
-    [[ "$(realpath "$0")" == "$STATE/lsfg-vk-manager.sh" ]] \
-        || install -m 755 "$0" "$STATE/lsfg-vk-manager.sh"
+    save_copy
     printf '%s\n' "$UNIT_DIR/$UNIT.service" "$UNIT_DIR/$UNIT.timer" | new_dirs >> "$STATE/dirs"
     [[ -e "$UNIT_DIR/timers.target.wants" ]] || echo "$UNIT_DIR/timers.target.wants" >> "$STATE/dirs"
+    # Turning updates off and on again records the same directories again
+    sort -u -o "$STATE/dirs" "$STATE/dirs"
     printf '%s\n' "$UNIT_DIR/$UNIT.service" "$UNIT_DIR/$UNIT.timer" > "$STATE/units"
     mkdir -p "$UNIT_DIR"
     cat > "$UNIT_DIR/$UNIT.service" <<EOF
@@ -362,7 +404,7 @@ do_uninstall() {
     # Read the directory list before removing $STATE itself
     local dirs
     dirs="$(cat "$STATE/dirs")"
-    rm -f "$STATE/files" "$STATE/dirs" "$STATE/runtime" "$STATE/version"
+    rm -f "$STATE/files" "$STATE/dirs" "$STATE/runtime" "$STATE/version" "$STATE/notified"
 
     echo ">> Removing created directories (if empty)"
     # Deepest first
@@ -384,7 +426,7 @@ do_status() {
         healthy "$(installed_version)" || true
         echo
         local latest
-        latest="$(latest_release)" || latest="(site unreachable)"
+        latest="$(latest_release)" || latest="(could not be read from $BUILDS)"
         echo "Latest stable release: $latest"
         if [[ -e "$STATE/units" ]]; then
             echo "Automatic updates: enabled"
